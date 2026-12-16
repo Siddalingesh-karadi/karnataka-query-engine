@@ -1,41 +1,139 @@
-"""Web interface. Run: python3 server.py  then open http://localhost:8000"""
-import contextlib, io, json
-from http.server import BaseHTTPRequestHandler, HTTPServer
+"""Web server for the Karnataka District Backward-Chaining Query Engine.
+
+Run: python server.py (or python3 server.py)
+Then open: http://127.0.0.1:8000
+"""
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import mimetypes
+import os
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urlparse
+
 import engine
 
-PAGE = Path(__file__).parent / "web" / "index.html"
+WEB_DIR = Path(__file__).resolve().parent / "web"
 
-def graph():
-    return [[h[1], h[2]] for h, _ in engine.KB if h[0] == "border"]
+CONTENT_TYPES = {
+    ".html": "text/html",
+    ".css": "text/css",
+    ".js": "application/javascript",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+}
 
-def answer(q):
-    log = io.StringIO()
+
+def build_graph_payload():
+    """Return all 31 districts, divisions, coastal flags, borders, and caveats."""
+    return engine.metadata()
+
+
+def _extract_highlights(query_text, result):
+    """Extract matched districts and route paths from query text and bindings."""
+    routes = []
+    answer_districts = []
+    for binding in result.get("bindings", []):
+        for val in binding.values():
+            if " -> " in val:
+                steps = [s.strip() for s in val.split(" -> ") if s.strip()]
+                routes.append(steps)
+            elif val in engine.KNOWN_DISTRICTS and val not in answer_districts:
+                answer_districts.append(val)
+
+    # Also include concrete districts explicitly named in the query itself.
+    query_districts = []
+    for token in query_text.replace("(", " ").replace(")", " ").replace(",", " ").split():
+        clean = token.strip().rstrip(".")
+        if clean in engine.KNOWN_DISTRICTS and clean not in query_districts:
+            query_districts.append(clean)
+
+    return {
+        "query_districts": query_districts,
+        "answer_districts": answer_districts,
+        "routes": routes,
+    }
+
+
+def answer_query(q):
+    """Execute a query with proof-tree generation and return a JSON-serializable dict."""
     try:
-        with contextlib.redirect_stdout(log):
-            answers = engine.query(q, trace=True)
-        return {"answers": answers, "trace": log.getvalue().splitlines()[:200]}
-    except Exception as e:
-        return {"error": str(e)}
+        result = engine.query_with_proof(q)
+        result["highlights"] = _extract_highlights(q, result)
+        return result
+    except ValueError as err:
+        return {"error": str(err)}
+    except Exception as err:
+        return {"error": f"Unexpected engine error: {err}"}
+
 
 class Handler(BaseHTTPRequestHandler):
+    """HTTP request handler serving static web assets and JSON query endpoints."""
+
+    def log_message(self, format, *args):
+        # Keep console output clean and readable during local runs and tests.
+        pass
+
+    def _send_bytes(self, status, content_type, data):
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", f"{content_type}; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_GET(self):
         url = urlparse(self.path)
-        if url.path == "/":
-            body, kind = PAGE.read_bytes(), "text/html"
-        elif url.path == "/graph":
-            body, kind = json.dumps(graph()).encode(), "application/json"
-        elif url.path == "/query":
-            q = parse_qs(url.query).get("q", [""])[0][:200]
-            body, kind = json.dumps(answer(q)).encode(), "application/json"
-        else:
-            return self.send_error(404)
-        self.send_response(200)
-        self.send_header("Content-Type", kind + "; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(body)
+        path = url.path
+
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+
+        if path == "/graph":
+            payload = json.dumps(build_graph_payload()).encode("utf-8")
+            self._send_bytes(200, "application/json", payload)
+            return
+
+        if path == "/query":
+            q = parse_qs(url.query).get("q", [""])[0][:400]
+            payload = json.dumps(answer_query(q)).encode("utf-8")
+            self._send_bytes(200, "application/json", payload)
+            return
+
+        rel = "index.html" if path == "/" else path.lstrip("/")
+        target = (WEB_DIR / rel).resolve()
+        try:
+            target.relative_to(WEB_DIR)
+        except ValueError:
+            self.send_error(403)
+            return
+
+        if not target.is_file():
+            self.send_error(404)
+            return
+
+        ext = target.suffix.lower()
+        ctype = CONTENT_TYPES.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        self._send_bytes(200, ctype, target.read_bytes())
+
+
+def run_server(host="127.0.0.1", port=None):
+    if port is None:
+        port = int(os.environ.get("PORT", "8000"))
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"Karnataka Query Engine running at http://{host}:{port}  (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping server.")
+    finally:
+        server.server_close()
+
 
 if __name__ == "__main__":
-    print("Open http://localhost:8000  (Ctrl+C to stop)")
-    HTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    run_server()

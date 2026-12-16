@@ -1,50 +1,222 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Karnataka Query Engine</title>
-<style>
-:root{--bg:#eef3ef;--ink:#14332b;--card:#fff;--line:#9db5aa;--hit:#c2185b;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#0f201b;--ink:#e4efe9;--card:#17302a;--line:#47665a;--hit:#ff6fa5}}
-body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
-main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;max-width:1150px;margin:auto}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
-h1{max-width:1150px;margin:0 auto 14px;font:600 28px Georgia,serif}
-svg{width:100%;background:var(--card);border-radius:8px}
-line{stroke:var(--line)}circle{fill:var(--card);stroke:var(--ink);stroke-width:1.5;cursor:pointer}
-text{fill:var(--ink);font-size:10px;text-anchor:middle}
-circle.hit{fill:var(--hit)}line.hit{stroke:var(--hit);stroke-width:4}
-input,button{font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
-input{width:100%;box-sizing:border-box}button{margin:6px 4px 0 0;cursor:pointer}
-pre{background:var(--card);padding:10px;max-height:300px;overflow:auto;font-size:12px}
-</style>
-<h1>Ask the map of Karnataka</h1>
-<main><section><svg id="map" viewBox="0 0 520 700" role="img" aria-label="District border map"></svg>
-<p>Schematic positions, not to scale. Click a district to see its neighbours.</p></section>
-<section><input id="q" aria-label="Query" value="route(bidar, chamarajanagar, P)">
-<button id="run">Run query</button><div id="ex"></div><h2>Answers</h2><pre id="out"></pre>
-<h2>Backward chaining steps</h2><pre id="tr"></pre></section></main>
-<script>
-const POS={bidar:[430,30],kalaburagi:[380,90],vijayapura:[235,110],yadgir:[390,160],belagavi:[80,200],bagalkot:[200,185],raichur:[370,220],koppal:[275,260],gadag:[190,265],dharwad:[115,280],uttara_kannada:[60,340],haveri:[150,345],ballari:[345,315],vijayanagara:[260,335],davanagere:[215,400],chitradurga:[300,415],shivamogga:[110,420],udupi:[45,475],chikkamagaluru:[160,485],tumakuru:[320,490],chikkaballapura:[420,480],kolar:[490,525],bengaluru_rural:[405,535],bengaluru_urban:[440,595],bengaluru_south:[350,590],dakshina_kannada:[75,550],hassan:[200,550],mandya:[275,600],kodagu:[135,620],mysuru:[210,650],chamarajanagar:[300,670]};
-const $=i=>document.getElementById(i), map=$('map');
-function el(tag,at){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in at)e.setAttribute(k,at[k]);map.append(e);return e}
-const edges={},nodes={};
-fetch('/graph').then(r=>r.json()).then(g=>{
- for(const [a,b] of g) edges[[a,b].sort()]=el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1]});
- for(const d in POS){const [x,y]=POS[d];nodes[d]=el('circle',{cx:x,cy:y,r:9});
-  el('text',{x,y:y+20}).textContent=d.replace('_',' ');
-  nodes[d].onclick=()=>{$('q').value=`adjacent(${d}, X)`;run()}}
-});
-async function run(){
- map.querySelectorAll('.hit').forEach(e=>e.classList.remove('hit'));
- let r;try{r=await (await fetch('/query?q='+encodeURIComponent($('q').value))).json()}catch{r={error:'Server not reachable. Start server.py.'}}
- $('out').textContent=r.error||r.answers.join('\n');$('tr').textContent=(r.trace||[]).join('\n');
- if(r.error||r.answers[0]==='false')return;
- const mark=d=>nodes[d]&&nodes[d].classList.add('hit');
- ($('q').value.match(/[a-z_]+(?![a-z_(])/g)||[]).forEach(mark);
- r.answers.forEach((a,i)=>{
-  if(a.includes('->')){if(i)return;const p=a.split('= ')[1].split(' -> ');p.forEach(mark);
-   p.slice(1).forEach((d,j)=>edges[[p[j],d].sort()]?.classList.add('hit'))}
-  else (a.match(/[a-z_]+/g)||[]).forEach(mark)});
-}
-$('run').onclick=run;$('q').onkeydown=e=>{if(e.key==='Enter')run()};
-for(const s of ['adjacent(shivamogga, X)','route(bidar, chamarajanagar, P)','common_neighbour(udupi, haveri, Z)','two_hops(udupi, hassan)','adjacent(hassan, X), coastal_district(X)']){
- const b=document.createElement('button');b.textContent=s;b.onclick=()=>{$('q').value=s;run()};$('ex').append(b)}
-</script></html>
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karnataka District Query Engine — Backward Chaining</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="heritage-ribbon" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="34" height="34">
+            <circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M18 5 L27 15 L22 31 L14 31 L9 15 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="18" cy="17" r="3.2" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Karnataka District Query Engine</h1>
+          <p class="subtitle">Goal-driven backward chaining across all 31 districts &middot; 4 divisions</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="theme-toggle" type="button" class="btn btn-ghost" aria-pressed="false" title="Toggle light or dark mode">
+          <span id="theme-icon" aria-hidden="true">&#9790;</span>
+          <span id="theme-label">Dark mode</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT COLUMN: INTERACTIVE SCHEMATIC MAP -->
+    <section class="panel map-panel" aria-labelledby="map-heading">
+      <div class="panel-header">
+        <div>
+          <h2 id="map-heading">Schematic District Map</h2>
+          <p class="panel-note">Schematic topological layout &mdash; positions approximate, not geographic boundaries. Click any district to inspect &amp; query neighbours.</p>
+        </div>
+        <div class="map-controls" role="toolbar" aria-label="Map zoom and pan controls">
+          <button id="zoom-out" type="button" class="btn btn-icon" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+          <span id="zoom-readout" class="zoom-readout" aria-live="polite">100%</span>
+          <button id="zoom-in" type="button" class="btn btn-icon" aria-label="Zoom in" title="Zoom in (+)">+</button>
+          <button id="zoom-reset" type="button" class="btn btn-ghost btn-sm" title="Reset view (0)">Reset</button>
+        </div>
+      </div>
+
+      <div class="map-stage" id="map-stage">
+        <svg id="map" viewBox="0 0 640 800" role="application" aria-label="Interactive schematic map of 31 Karnataka districts">
+          <defs>
+            <marker id="route-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--route-stroke)"/>
+            </marker>
+          </defs>
+          <g id="viewport-group">
+            <!-- Subtle schematic Arabian Sea accent along the western coast -->
+            <path class="sea-band" d="M 0 340 Q 48 450 42 545 T 65 710 L 0 710 Z"/>
+            <text class="sea-label" x="24" y="495" transform="rotate(-90 24 495)">ARABIAN SEA (COAST)</text>
+            <g id="edges-layer"></g>
+            <g id="route-layer"></g>
+            <g id="nodes-layer"></g>
+          </g>
+        </svg>
+
+        <div id="map-tooltip" class="map-tooltip" role="status" aria-live="polite" hidden></div>
+      </div>
+
+      <div class="map-footer">
+        <div class="legend" aria-label="Map legend">
+          <span class="legend-item"><i class="swatch div-belagavi"></i>Belagavi</span>
+          <span class="legend-item"><i class="swatch div-kalaburagi"></i>Kalaburagi</span>
+          <span class="legend-item"><i class="swatch div-bengaluru"></i>Bengaluru</span>
+          <span class="legend-item"><i class="swatch div-mysuru"></i>Mysuru</span>
+          <span class="legend-item"><i class="swatch coastal-swatch"></i>Coastal</span>
+          <span class="legend-item"><i class="swatch hit-swatch"></i>Answer / Proof</span>
+          <span class="legend-item"><i class="swatch route-swatch"></i>Route</span>
+        </div>
+
+        <div id="route-player" class="route-player" hidden>
+          <div class="route-player-top">
+            <span id="route-status" class="route-status">Route step 1</span>
+            <div class="route-btns">
+              <button id="route-prev" type="button" class="btn btn-ghost btn-sm">Prev</button>
+              <button id="route-play" type="button" class="btn btn-primary btn-sm">Play route</button>
+              <button id="route-next" type="button" class="btn btn-ghost btn-sm">Next</button>
+            </div>
+          </div>
+          <div id="route-selector" class="route-selector"></div>
+        </div>
+
+        <div id="inspector" class="inspector" aria-live="polite">
+          <span class="inspector-hint">Hover or click a district on the map to view its division, coastal status, and quick query actions.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: QUERY BUILDER, ANSWERS, PROOF TREE, HISTORY -->
+    <div class="side-column">
+      <!-- QUERY PANEL -->
+      <section class="panel query-panel" aria-labelledby="query-heading">
+        <div class="panel-header compact">
+          <h2 id="query-heading">Ask the Knowledge Base</h2>
+          <span class="badge">Backward Chaining</span>
+        </div>
+
+        <!-- Guided Query Builder -->
+        <div class="builder-card">
+          <div class="builder-title">Guided Query Builder <span class="muted">(no syntax needed)</span></div>
+          <div class="builder-grid">
+            <div class="field">
+              <label for="builder-rule">Rule / Fact</label>
+              <select id="builder-rule">
+                <option value="adjacent">adjacent(X, Y) &mdash; Direct border</option>
+                <option value="route" selected>route(Start, End, P) &mdash; Shortest route</option>
+                <option value="common_neighbour">common_neighbour(X, Y, Z) &mdash; Shared neighbour</option>
+                <option value="two_hops">two_hops(X, Y) &mdash; Exactly 2 borders away</option>
+                <option value="same_division">same_division(X, Y) &mdash; Same division</option>
+                <option value="inter_division_border">inter_division_border(X, Y) &mdash; Cross-division border</option>
+                <option value="coastal_district">coastal_district(X) &mdash; Coastal districts</option>
+                <option value="landlocked">landlocked(X) &mdash; Landlocked districts</option>
+                <option value="in_division">in_division(District, Division) &mdash; Division lookup</option>
+              </select>
+            </div>
+
+            <div class="field" id="arg1-wrap">
+              <label for="builder-arg1" id="arg1-label">Start District</label>
+              <select id="builder-arg1"></select>
+            </div>
+
+            <div class="field" id="arg2-wrap">
+              <label for="builder-arg2" id="arg2-label">End District</label>
+              <select id="builder-arg2"></select>
+            </div>
+
+            <div class="field" id="arg3-wrap" hidden>
+              <label for="builder-arg3" id="arg3-label">Third Argument</label>
+              <select id="builder-arg3"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Direct Query Input -->
+        <form id="query-form" class="query-form">
+          <label for="q" class="sr-only">Prolog-style query</label>
+          <div class="query-input-row">
+            <span class="prompt-prefix" aria-hidden="true">?-</span>
+            <input id="q" type="text" autocomplete="off" spellcheck="false" value="route(bidar, chamarajanagar, P)" placeholder="e.g. adjacent(hassan, X), coastal_district(X)">
+            <button id="run" type="submit" class="btn btn-primary">Run Query</button>
+          </div>
+        </form>
+
+        <div class="examples-block">
+          <div class="block-label">Examples</div>
+          <div id="examples" class="chip-row"></div>
+        </div>
+
+        <div class="answers-block">
+          <div class="answers-head">
+            <h3>Answers</h3>
+            <span id="answer-meta" class="muted"></span>
+          </div>
+          <div id="out" class="answers-output" role="region" aria-live="polite">Run a query to see inferred answers.</div>
+        </div>
+      </section>
+
+      <!-- PROOF TREE PANEL -->
+      <section class="panel proof-panel" aria-labelledby="proof-heading">
+        <div class="panel-header compact">
+          <div>
+            <h2 id="proof-heading">Proof Tree</h2>
+            <p class="panel-note">Shows succeeded and failed backward-chaining branches.</p>
+          </div>
+          <div class="proof-toolbar" role="toolbar" aria-label="Proof tree playback controls">
+            <button id="proof-play" type="button" class="btn btn-primary btn-sm">Play</button>
+            <button id="proof-pause" type="button" class="btn btn-ghost btn-sm" disabled>Pause</button>
+            <button id="proof-next" type="button" class="btn btn-ghost btn-sm">Next step</button>
+            <button id="proof-reset" type="button" class="btn btn-ghost btn-sm">Reset</button>
+            <button id="proof-toggle-all" type="button" class="btn btn-ghost btn-sm">Collapse all</button>
+          </div>
+        </div>
+
+        <div class="proof-status-bar">
+          <span id="proof-step-label">Ready</span>
+          <div class="progress-track" aria-hidden="true">
+            <div id="proof-progress" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="proof-tree" class="proof-tree" role="region" aria-live="polite">
+          <p class="muted">Proof branches will appear here when you run a query.</p>
+        </div>
+      </section>
+
+      <!-- QUERY HISTORY PANEL -->
+      <section class="panel history-panel" aria-labelledby="history-heading">
+        <div class="panel-header compact">
+          <h2 id="history-heading">Query History</h2>
+          <button id="clear-history" type="button" class="btn btn-ghost btn-sm">Clear</button>
+        </div>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      Karnataka District Backward-Chaining Query Engine &middot;
+      All 31 districts (<code>bengaluru_south</code> for former Ramanagara) &middot;
+      Schematic map only &middot;
+      <button id="notes-toggle" type="button" class="link-btn">Uncertain border notes</button>
+    </p>
+    <div id="uncertain-notes" class="uncertain-notes" hidden></div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
