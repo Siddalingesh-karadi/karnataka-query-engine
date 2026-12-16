@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karnataka Query Engine</title>
+<style>
+:root{--bg:#eef3ef;--ink:#14332b;--card:#fff;--line:#9db5aa;--hit:#c2185b;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f201b;--ink:#e4efe9;--card:#17302a;--line:#47665a;--hit:#ff6fa5}}
+body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;max-width:1150px;margin:auto}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+h1{max-width:1150px;margin:0 auto 14px;font:600 28px Georgia,serif}
+svg{width:100%;background:var(--card);border-radius:8px}
+line{stroke:var(--line)}circle{fill:var(--card);stroke:var(--ink);stroke-width:1.5;cursor:pointer}
+text{fill:var(--ink);font-size:10px;text-anchor:middle}
+circle.hit{fill:var(--hit)}line.hit{stroke:var(--hit);stroke-width:4}
+input,button{font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+input{width:100%;box-sizing:border-box}button{margin:6px 4px 0 0;cursor:pointer}
+pre{background:var(--card);padding:10px;max-height:300px;overflow:auto;font-size:12px}
+</style>
+<h1>Ask the map of Karnataka</h1>
+<main><section><svg id="map" viewBox="0 0 520 700" role="img" aria-label="District border map"></svg>
+<p>Schematic positions, not to scale. Click a district to see its neighbours.</p></section>
+<section><input id="q" aria-label="Query" value="route(bidar, chamarajanagar, P)">
+<button id="run">Run query</button><div id="ex"></div><h2>Answers</h2><pre id="out"></pre>
+<h2>Backward chaining steps</h2><pre id="tr"></pre></section></main>
+<script>
+const POS={bidar:[430,30],kalaburagi:[380,90],vijayapura:[235,110],yadgir:[390,160],belagavi:[80,200],bagalkot:[200,185],raichur:[370,220],koppal:[275,260],gadag:[190,265],dharwad:[115,280],uttara_kannada:[60,340],haveri:[150,345],ballari:[345,315],vijayanagara:[260,335],davanagere:[215,400],chitradurga:[300,415],shivamogga:[110,420],udupi:[45,475],chikkamagaluru:[160,485],tumakuru:[320,490],chikkaballapura:[420,480],kolar:[490,525],bengaluru_rural:[405,535],bengaluru_urban:[440,595],bengaluru_south:[350,590],dakshina_kannada:[75,550],hassan:[200,550],mandya:[275,600],kodagu:[135,620],mysuru:[210,650],chamarajanagar:[300,670]};
+const $=i=>document.getElementById(i), map=$('map');
+function el(tag,at){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in at)e.setAttribute(k,at[k]);map.append(e);return e}
+const edges={},nodes={};
+fetch('/graph').then(r=>r.json()).then(g=>{
+ for(const [a,b] of g) edges[[a,b].sort()]=el('line',{x1:POS[a][0],y1:POS[a][1],x2:POS[b][0],y2:POS[b][1]});
+ for(const d in POS){const [x,y]=POS[d];nodes[d]=el('circle',{cx:x,cy:y,r:9});
+  el('text',{x,y:y+20}).textContent=d.replace('_',' ');
+  nodes[d].onclick=()=>{$('q').value=`adjacent(${d}, X)`;run()}}
+});
+async function run(){
+ map.querySelectorAll('.hit').forEach(e=>e.classList.remove('hit'));
+ let r;try{r=await (await fetch('/query?q='+encodeURIComponent($('q').value))).json()}catch{r={error:'Server not reachable. Start server.py.'}}
+ $('out').textContent=r.error||r.answers.join('\n');$('tr').textContent=(r.trace||[]).join('\n');
+ if(r.error||r.answers[0]==='false')return;
+ const mark=d=>nodes[d]&&nodes[d].classList.add('hit');
+ ($('q').value.match(/[a-z_]+(?![a-z_(])/g)||[]).forEach(mark);
+ r.answers.forEach((a,i)=>{
+  if(a.includes('->')){if(i)return;const p=a.split('= ')[1].split(' -> ');p.forEach(mark);
+   p.slice(1).forEach((d,j)=>edges[[p[j],d].sort()]?.classList.add('hit'))}
+  else (a.match(/[a-z_]+/g)||[]).forEach(mark)});
+}
+$('run').onclick=run;$('q').onkeydown=e=>{if(e.key==='Enter')run()};
+for(const s of ['adjacent(shivamogga, X)','route(bidar, chamarajanagar, P)','common_neighbour(udupi, haveri, Z)','two_hops(udupi, hassan)','adjacent(hassan, X), coastal_district(X)']){
+ const b=document.createElement('button');b.textContent=s;b.onclick=()=>{$('q').value=s;run()};$('ex').append(b)}
+</script></html>
