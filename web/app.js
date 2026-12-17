@@ -33,79 +33,32 @@
     chamarajanagar: [365, 755],
   };
 
-  const HEX_R = 40;
-  const HEX_TILES = {
-    bidar: [4, 0],
-    vijayapura: [3, 1],
-    kalaburagi: [4, 1],
-    belagavi: [1, 2],
-    bagalkot: [2, 2],
-    raichur: [3, 2],
-    yadgir: [4, 2],
-    uttara_kannada: [0, 3],
-    dharwad: [1, 3],
-    gadag: [2, 3],
-    koppal: [3, 3],
-    ballari: [4, 3],
-    udupi: [0, 4],
-    haveri: [1, 4],
-    davanagere: [2, 4],
-    vijayanagara: [3, 4],
-    shivamogga: [1, 5],
-    chikkamagaluru: [2, 5],
-    chitradurga: [3, 5],
-    tumakuru: [4, 5],
-    chikkaballapura: [5, 5],
-    dakshina_kannada: [1, 6],
-    hassan: [2, 6],
-    mandya: [3, 6],
-    bengaluru_south: [4, 6],
-    bengaluru_rural: [5, 6],
-    kolar: [6, 6],
-    kodagu: [1, 7],
-    mysuru: [2, 7],
-    chamarajanagar: [3, 7],
-    bengaluru_urban: [4, 7],
+  const GEO_LABEL_OFFSETS = {
+    bengaluru_rural: [0, -7],
+    bengaluru_urban: [10, 2],
+    bengaluru_south: [-8, 8],
+    dharwad: [-5, 0],
+    gadag: [5, 0],
   };
 
   function getPos(id) {
-    if (state.mapMode === "mosaic") {
-      const [col, row] = HEX_TILES[id];
-      return [
-        105 + col * 73 + (row % 2 ? 36.5 : 0),
-        155 + row * 64,
-      ];
+    if (state.mapMode === "geo" && state.geoData?.districts?.[id]) {
+      return state.geoData.districts[id].center;
     }
     return POS[id];
   }
 
-  function hexPoints(cx, cy, radius) {
-    const pts = [];
-    for (let k = 0; k < 6; k++) {
-      const ang = (Math.PI / 6) + (k * Math.PI) / 3;
-      pts.push(`${(cx + radius * Math.cos(ang)).toFixed(1)},${(cy + radius * Math.sin(ang)).toFixed(1)}`);
-    }
-    return pts.join(" ");
-  }
-
-  function tileLabelLines(district) {
-    const special = {
-      uttara_kannada: ["Uttara", "Kannada"],
-      dakshina_kannada: ["Dakshina", "Kannada"],
-      bengaluru_south: ["Bengaluru", "South"],
-      bengaluru_rural: ["Bengaluru", "Rural"],
-      bengaluru_urban: ["Bengaluru", "Urban"],
-      chikkaballapura: ["Chikka-", "ballapura"],
-      chikkamagaluru: ["Chikka-", "magaluru"],
-      chamarajanagar: ["Chamara-", "janagar"],
-      vijayanagara: ["Vijaya-", "nagara"],
-      chitradurga: ["Chitra-", "durga"],
-      vijayapura: ["Vijaya-", "pura"],
-      davanagere: ["Davana-", "gere"],
-      kalaburagi: ["Kala-", "buragi"],
-      shivamogga: ["Shiva-", "mogga"],
+  function geoShortLabel(district) {
+    const names = {
+      bengaluru_south: "B'luru South",
+      bengaluru_rural: "B'luru Rural",
+      bengaluru_urban: "B'luru Urban",
+      chikkaballapura: "Chikkaballapura",
+      chikkamagaluru: "Chikkamagaluru",
+      dakshina_kannada: "D. Kannada",
+      uttara_kannada: "U. Kannada",
     };
-    return special[district.id] || [district.label];
+    return names[district.id] || district.label;
   }
 
   const RULE_TEMPLATES = {
@@ -185,7 +138,8 @@
 
   const state = {
     graph: null,
-    mapMode: "network",
+    geoData: null,
+    mapMode: "geo",
     districts: [],
     districtById: {},
     divisions: [],
@@ -394,10 +348,13 @@
     edgesLayer.innerHTML = "";
     nodesLayer.innerHTML = "";
 
+    const useGeo = state.mapMode === "geo" && Boolean(state.geoData?.districts);
+    const geoLabelGroup = useGeo ? svgEl("g", { class: "geo-labels", style: "pointer-events:none" }) : null;
+
     for (const [a, b] of graph.borders) {
       state.adjacency[a].push(b);
       state.adjacency[b].push(a);
-      if (state.mapMode === "network") {
+      if (!useGeo) {
         const [x1, y1] = getPos(a);
         const [x2, y2] = getPos(b);
         state.edges[edgeKey(a, b)] = svgEl("line", {
@@ -414,36 +371,21 @@
         class: "node-group",
         "data-id": d.id,
         "data-division": d.division,
+        "data-coastal": String(Boolean(d.coastal)),
         tabindex: "0",
         role: "button",
         "aria-label": `${d.label}, ${d.division} division, ${d.coastal ? "coastal" : "landlocked"}. Click to query neighbours.`,
       }, nodesLayer);
 
-      if (state.mapMode === "mosaic") {
-        svgEl("polygon", {
-          points: hexPoints(x, y, HEX_R - 1.5),
-          class: "tile-poly",
+      if (useGeo && state.geoData.districts[d.id]) {
+        svgEl("path", {
+          d: state.geoData.districts[d.id].path,
+          class: "geo-poly",
         }, g);
-        if (d.coastal) {
-          svgEl("polygon", {
-            points: hexPoints(x, y, HEX_R - 6.5),
-            class: "tile-coastal-ring",
-          }, g);
-        }
-        const lines = tileLabelLines(d);
-        const label = svgEl("text", {
-          x,
-          y: lines.length > 1 ? y - 2 : y + 3.5,
-          class: "tile-label",
-        }, g);
-        if (lines.length === 1) {
-          label.textContent = lines[0];
-        } else {
-          lines.forEach((txt, idx) => {
-            const span = svgEl("tspan", { x, dy: idx === 0 ? "0" : "11.5" }, label);
-            span.textContent = txt;
-          });
-        }
+        svgEl("circle", { cx: x, cy: y, r: 2.3, class: "geo-centroid" }, g);
+        const [dx, dy] = GEO_LABEL_OFFSETS[d.id] || [0, 0];
+        const label = svgEl("text", { x: x + dx, y: y + dy - 4, class: "geo-label" }, geoLabelGroup);
+        label.textContent = geoShortLabel(d);
       } else {
         if (d.coastal) {
           svgEl("circle", { cx: x, cy: y, r: 14, class: "node-coastal-ring" }, g);
@@ -471,6 +413,10 @@
       state.nodes[d.id] = g;
     }
 
+    if (geoLabelGroup) {
+      nodesLayer.appendChild(geoLabelGroup);
+    }
+
     // Populate uncertain border notes
     const notesEl = $("uncertain-notes");
     if (graph.uncertain_borders && graph.uncertain_borders.length) {
@@ -482,15 +428,21 @@
   }
 
   function updateMapModeButtons() {
-    const isMosaic = state.mapMode === "mosaic";
-    $("mode-network").classList.toggle("active", !isMosaic);
-    $("mode-network").setAttribute("aria-pressed", String(!isMosaic));
-    $("mode-mosaic").classList.toggle("active", isMosaic);
-    $("mode-mosaic").setAttribute("aria-pressed", String(isMosaic));
+    const isGeo = state.mapMode === "geo";
+    $("mode-geo").classList.toggle("active", isGeo);
+    $("mode-geo").setAttribute("aria-pressed", String(isGeo));
+    $("mode-network").classList.toggle("active", !isGeo);
+    $("mode-network").setAttribute("aria-pressed", String(!isGeo));
+
+    $("map-heading").textContent = isGeo ? "Karnataka District Map" : "Schematic Network Map";
+    $("map-subtitle").innerHTML = isGeo
+      ? "District boundaries &copy; OpenStreetMap contributors (ODbL). Click any district to inspect &amp; query neighbours."
+      : "Schematic topological layout &mdash; positions approximate, not geographic boundaries. Click any district to inspect &amp; query neighbours.";
   }
 
   function switchMapMode(mode) {
-    if (mode !== "network" && mode !== "mosaic") return;
+    if (mode !== "geo" && mode !== "network") return;
+    if (mode === "geo" && !state.geoData?.districts) return;
     if (state.mapMode === mode) return;
     state.mapMode = mode;
     try { localStorage.setItem("kqe_map_mode", mode); } catch (_) {}
@@ -513,11 +465,11 @@
   function initMapModeSwitcher() {
     try {
       const saved = localStorage.getItem("kqe_map_mode");
-      if (saved === "mosaic" || saved === "network") state.mapMode = saved;
+      if (saved === "geo" || saved === "network") state.mapMode = saved;
     } catch (_) {}
     updateMapModeButtons();
+    $("mode-geo").addEventListener("click", () => switchMapMode("geo"));
     $("mode-network").addEventListener("click", () => switchMapMode("network"));
-    $("mode-mosaic").addEventListener("click", () => switchMapMode("mosaic"));
   }
 
   // ---------- MAP HIGHLIGHTS & ROUTE ANIMATION ----------
@@ -1152,7 +1104,16 @@
     });
 
     try {
-      const graph = await (await fetch("/graph")).json();
+      const [graph, geoData] = await Promise.all([
+        fetch("/graph").then((r) => r.json()),
+        fetch("/karnataka_districts.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ]);
+      state.geoData = geoData;
+      if (!geoData?.districts) {
+        state.mapMode = "network";
+        updateMapModeButtons();
+        $("mode-geo").disabled = true;
+      }
       renderMap(graph);
       configureBuilder("route", ["bidar", "chamarajanagar", "P"]);
       await runQuery($("q").value);

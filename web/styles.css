@@ -448,86 +448,100 @@ button, input, select {
   r: 13.5;
 }
 
-/* Alternative Tile (Hex Mosaic) Map */
-.tile-poly {
+/* Geographic District Map (OpenStreetMap polygons) */
+.geo-poly {
   fill: var(--surface);
-  stroke-width: 2.6;
+  stroke: var(--surface);
+  stroke-width: 1.5;
   stroke-linejoin: round;
-  transition: fill 0.18s ease, stroke-width 0.16s ease, transform 0.16s ease;
+  fill-rule: evenodd;
+  transition: fill 0.18s ease, stroke 0.16s ease, stroke-width 0.16s ease, filter 0.16s ease;
 }
 
-.node-group[data-division="belagavi"] .tile-poly {
-  stroke: var(--div-belagavi);
-  fill: color-mix(in srgb, var(--div-belagavi) 13%, var(--surface));
+.node-group[data-division="belagavi"] .geo-poly {
+  fill: color-mix(in srgb, var(--div-belagavi) 22%, var(--surface));
+  stroke: color-mix(in srgb, var(--div-belagavi) 72%, var(--ink));
 }
-.node-group[data-division="kalaburagi"] .tile-poly {
-  stroke: var(--div-kalaburagi);
-  fill: color-mix(in srgb, var(--div-kalaburagi) 13%, var(--surface));
+.node-group[data-division="kalaburagi"] .geo-poly {
+  fill: color-mix(in srgb, var(--div-kalaburagi) 22%, var(--surface));
+  stroke: color-mix(in srgb, var(--div-kalaburagi) 72%, var(--ink));
 }
-.node-group[data-division="bengaluru"] .tile-poly {
-  stroke: var(--div-bengaluru);
-  fill: color-mix(in srgb, var(--div-bengaluru) 13%, var(--surface));
+.node-group[data-division="bengaluru"] .geo-poly {
+  fill: color-mix(in srgb, var(--div-bengaluru) 22%, var(--surface));
+  stroke: color-mix(in srgb, var(--div-bengaluru) 72%, var(--ink));
 }
-.node-group[data-division="mysuru"] .tile-poly {
-  stroke: var(--div-mysuru);
-  fill: color-mix(in srgb, var(--div-mysuru) 13%, var(--surface));
+.node-group[data-division="mysuru"] .geo-poly {
+  fill: color-mix(in srgb, var(--div-mysuru) 22%, var(--surface));
+  stroke: color-mix(in srgb, var(--div-mysuru) 72%, var(--ink));
 }
 
-.tile-coastal-ring {
-  fill: none;
+.node-group[data-coastal="true"] .geo-poly {
   stroke: var(--coastal);
-  stroke-width: 1.7;
-  stroke-dasharray: 4 3;
+  stroke-width: 2;
+}
+
+.geo-centroid {
+  fill: var(--ink);
+  opacity: 0.45;
   pointer-events: none;
 }
 
-.tile-label {
+.geo-label {
   fill: var(--ink);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
-.node-group:hover .tile-poly,
-.node-group:focus-visible .tile-poly {
-  stroke-width: 3.8;
-  filter: brightness(0.96);
+.node-group:hover .geo-poly,
+.node-group:focus-visible .geo-poly {
+  filter: brightness(0.92);
+  stroke-width: 2.6;
 }
 
-.node-group.query-src .tile-poly {
+.node-group.query-src .geo-poly {
   fill: var(--primary);
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+.node-group.query-src .geo-label {
+  fill: var(--primary-ink);
   stroke: var(--primary);
 }
-.node-group.query-src .tile-label {
-  fill: var(--primary-ink);
-}
 
-.node-group.hit .tile-poly {
+.node-group.hit .geo-poly {
   fill: var(--hit-fill);
   stroke: var(--hit-ring);
-  stroke-width: 3.4;
+  stroke-width: 2.4;
 }
-.node-group.hit .tile-label {
+.node-group.hit .geo-label {
   fill: #141e19;
+  stroke: var(--hit-fill);
 }
 
-.node-group.route-active .tile-poly {
+.node-group.route-active .geo-poly {
   fill: var(--route-stroke);
   stroke: var(--gold);
-  stroke-width: 3.8;
+  stroke-width: 2.8;
 }
-.node-group.route-active .tile-label {
+.node-group.route-active .geo-label {
   fill: var(--primary-ink);
+  stroke: var(--route-stroke);
 }
 
-.node-group.proof-focus .tile-poly {
+.node-group.proof-focus .geo-poly {
   fill: var(--accent);
   stroke: var(--gold);
-  stroke-width: 4;
+  stroke-width: 3;
 }
-.node-group.proof-focus .tile-label {
+.node-group.proof-focus .geo-label {
   fill: var(--primary-ink);
+  stroke: var(--accent);
 }
 
 .map-tooltip {

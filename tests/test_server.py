@@ -59,6 +59,9 @@ class ServerTests(unittest.TestCase):
         with urlopen(f"http://127.0.0.1:{self.port}/app.js") as resp:
             self.assertEqual(resp.status, 200)
             self.assertIn("RULE_TEMPLATES", resp.read().decode("utf-8"))
+        geo = self._get_json("/karnataka_districts.json")
+        self.assertEqual(len(geo["districts"]), 31)
+        self.assertIn("OpenStreetMap", geo["source"])
         with urlopen(f"http://127.0.0.1:{self.port}/favicon.ico") as resp:
             self.assertEqual(resp.status, 204)
 

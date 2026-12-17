@@ -35,17 +35,17 @@
   </header>
 
   <main class="workspace">
-    <!-- LEFT COLUMN: INTERACTIVE SCHEMATIC MAP -->
+    <!-- LEFT COLUMN: INTERACTIVE KARNATAKA MAP -->
     <section class="panel map-panel" aria-labelledby="map-heading">
       <div class="panel-header">
         <div>
-          <h2 id="map-heading">Schematic District Map</h2>
-          <p class="panel-note">Schematic topological layout &mdash; positions approximate, not geographic boundaries. Click any district to inspect &amp; query neighbours.</p>
+          <h2 id="map-heading">Karnataka District Map</h2>
+          <p id="map-subtitle" class="panel-note">District boundaries &copy; OpenStreetMap contributors (ODbL). Click any district to inspect &amp; query neighbours.</p>
         </div>
         <div class="map-toolbar-group">
-          <div class="segmented" role="group" aria-label="Switch schematic map style">
-            <button id="mode-network" type="button" class="seg-btn active" aria-pressed="true">Network</button>
-            <button id="mode-mosaic" type="button" class="seg-btn" aria-pressed="false">Tile Map</button>
+          <div class="segmented" role="group" aria-label="Switch map view">
+            <button id="mode-geo" type="button" class="seg-btn active" aria-pressed="true">District Map</button>
+            <button id="mode-network" type="button" class="seg-btn" aria-pressed="false">Network</button>
           </div>
           <div class="map-controls" role="toolbar" aria-label="Map zoom and pan controls">
             <button id="zoom-out" type="button" class="btn btn-icon" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
@@ -217,7 +217,7 @@
     <p>
       Karnataka District Backward-Chaining Query Engine &middot;
       All 31 districts (<code>bengaluru_south</code> for former Ramanagara) &middot;
-      Schematic map only &middot;
+      District Map &copy; OpenStreetMap contributors (ODbL); Network view is schematic &middot;
       <button id="notes-toggle" type="button" class="link-btn">Uncertain border notes</button>
     </p>
     <div id="uncertain-notes" class="uncertain-notes" hidden></div>
