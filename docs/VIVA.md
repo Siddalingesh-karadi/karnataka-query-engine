@@ -27,5 +27,5 @@
 9. **What does the proof tree show that plain answers do not?**
    The proof tree shows the full search trace—both **succeeded** branches that produced answers and **failed** branches where backward chaining hit dead ends and backtracked (e.g., trying `mandya` and `mysuru` before finding `dakshina_kannada` for `adjacent(hassan, X), coastal_district(X)`).
 
-10. **Why is the map labeled as schematic?**
-    The coordinates in `web/app.js` are hand-placed for topological clarity and offline rendering rather than derived from licensed Survey of India or Government of Karnataka GIS polygon boundaries.
+10. **What is the difference between the two map views?**
+    **District Map** renders real district boundary polygons and centroids sourced from OpenStreetMap contributors (ODbL) and bundled offline in `web/karnataka_districts.json`. **Network** renders a schematic topological graph where positions are approximate so every border edge can be inspected clearly.

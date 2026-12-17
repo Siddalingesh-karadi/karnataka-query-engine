@@ -122,11 +122,13 @@ class Handler(BaseHTTPRequestHandler):
         self._send_bytes(200, ctype, target.read_bytes())
 
 
-def run_server(host="127.0.0.1", port=None):
+def run_server(host=None, port=None):
+    if host is None:
+        host = os.environ.get("HOST") or ("0.0.0.0" if "PORT" in os.environ else "127.0.0.1")
     if port is None:
         port = int(os.environ.get("PORT", "8000"))
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"Karnataka Query Engine running at http://{host}:{port}  (Ctrl+C to stop)")
+    print(f"Karnataka Query Engine running at http://{host}:{port}  (Ctrl+C to stop)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
