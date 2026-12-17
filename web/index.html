@@ -42,11 +42,17 @@
           <h2 id="map-heading">Schematic District Map</h2>
           <p class="panel-note">Schematic topological layout &mdash; positions approximate, not geographic boundaries. Click any district to inspect &amp; query neighbours.</p>
         </div>
-        <div class="map-controls" role="toolbar" aria-label="Map zoom and pan controls">
-          <button id="zoom-out" type="button" class="btn btn-icon" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
-          <span id="zoom-readout" class="zoom-readout" aria-live="polite">100%</span>
-          <button id="zoom-in" type="button" class="btn btn-icon" aria-label="Zoom in" title="Zoom in (+)">+</button>
-          <button id="zoom-reset" type="button" class="btn btn-ghost btn-sm" title="Reset view (0)">Reset</button>
+        <div class="map-toolbar-group">
+          <div class="segmented" role="group" aria-label="Switch schematic map style">
+            <button id="mode-network" type="button" class="seg-btn active" aria-pressed="true">Network</button>
+            <button id="mode-mosaic" type="button" class="seg-btn" aria-pressed="false">Tile Map</button>
+          </div>
+          <div class="map-controls" role="toolbar" aria-label="Map zoom and pan controls">
+            <button id="zoom-out" type="button" class="btn btn-icon" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+            <span id="zoom-readout" class="zoom-readout" aria-live="polite">100%</span>
+            <button id="zoom-in" type="button" class="btn btn-icon" aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button id="zoom-reset" type="button" class="btn btn-ghost btn-sm" title="Reset view (0)">Reset</button>
+          </div>
         </div>
       </div>
 
@@ -62,8 +68,8 @@
             <path class="sea-band" d="M 0 340 Q 48 450 42 545 T 65 710 L 0 710 Z"/>
             <text class="sea-label" x="24" y="495" transform="rotate(-90 24 495)">ARABIAN SEA (COAST)</text>
             <g id="edges-layer"></g>
-            <g id="route-layer"></g>
             <g id="nodes-layer"></g>
+            <g id="route-layer" style="pointer-events:none"></g>
           </g>
         </svg>
 

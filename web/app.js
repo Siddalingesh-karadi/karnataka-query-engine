@@ -33,6 +33,81 @@
     chamarajanagar: [365, 755],
   };
 
+  const HEX_R = 40;
+  const HEX_TILES = {
+    bidar: [4, 0],
+    vijayapura: [3, 1],
+    kalaburagi: [4, 1],
+    belagavi: [1, 2],
+    bagalkot: [2, 2],
+    raichur: [3, 2],
+    yadgir: [4, 2],
+    uttara_kannada: [0, 3],
+    dharwad: [1, 3],
+    gadag: [2, 3],
+    koppal: [3, 3],
+    ballari: [4, 3],
+    udupi: [0, 4],
+    haveri: [1, 4],
+    davanagere: [2, 4],
+    vijayanagara: [3, 4],
+    shivamogga: [1, 5],
+    chikkamagaluru: [2, 5],
+    chitradurga: [3, 5],
+    tumakuru: [4, 5],
+    chikkaballapura: [5, 5],
+    dakshina_kannada: [1, 6],
+    hassan: [2, 6],
+    mandya: [3, 6],
+    bengaluru_south: [4, 6],
+    bengaluru_rural: [5, 6],
+    kolar: [6, 6],
+    kodagu: [1, 7],
+    mysuru: [2, 7],
+    chamarajanagar: [3, 7],
+    bengaluru_urban: [4, 7],
+  };
+
+  function getPos(id) {
+    if (state.mapMode === "mosaic") {
+      const [col, row] = HEX_TILES[id];
+      return [
+        105 + col * 73 + (row % 2 ? 36.5 : 0),
+        155 + row * 64,
+      ];
+    }
+    return POS[id];
+  }
+
+  function hexPoints(cx, cy, radius) {
+    const pts = [];
+    for (let k = 0; k < 6; k++) {
+      const ang = (Math.PI / 6) + (k * Math.PI) / 3;
+      pts.push(`${(cx + radius * Math.cos(ang)).toFixed(1)},${(cy + radius * Math.sin(ang)).toFixed(1)}`);
+    }
+    return pts.join(" ");
+  }
+
+  function tileLabelLines(district) {
+    const special = {
+      uttara_kannada: ["Uttara", "Kannada"],
+      dakshina_kannada: ["Dakshina", "Kannada"],
+      bengaluru_south: ["Bengaluru", "South"],
+      bengaluru_rural: ["Bengaluru", "Rural"],
+      bengaluru_urban: ["Bengaluru", "Urban"],
+      chikkaballapura: ["Chikka-", "ballapura"],
+      chikkamagaluru: ["Chikka-", "magaluru"],
+      chamarajanagar: ["Chamara-", "janagar"],
+      vijayanagara: ["Vijaya-", "nagara"],
+      chitradurga: ["Chitra-", "durga"],
+      vijayapura: ["Vijaya-", "pura"],
+      davanagere: ["Davana-", "gere"],
+      kalaburagi: ["Kala-", "buragi"],
+      shivamogga: ["Shiva-", "mogga"],
+    };
+    return special[district.id] || [district.label];
+  }
+
   const RULE_TEMPLATES = {
     adjacent: {
       args: [
@@ -109,12 +184,15 @@
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   const state = {
+    graph: null,
+    mapMode: "network",
     districts: [],
     districtById: {},
     divisions: [],
     adjacency: {},
     nodes: {},
     edges: {},
+    lastHighlights: null,
     selectedDistrict: null,
     view: { scale: 1, tx: 0, ty: 0 },
     route: { paths: [], activeIdx: 0, step: 0, timer: null },
@@ -302,10 +380,13 @@
   }
 
   function renderMap(graph) {
+    state.graph = graph;
     state.districts = graph.districts;
     state.divisions = graph.divisions;
     state.districtById = Object.fromEntries(graph.districts.map((d) => [d.id, d]));
     state.adjacency = {};
+    state.nodes = {};
+    state.edges = {};
     for (const d of graph.districts) state.adjacency[d.id] = [];
 
     const edgesLayer = $("edges-layer");
@@ -316,17 +397,19 @@
     for (const [a, b] of graph.borders) {
       state.adjacency[a].push(b);
       state.adjacency[b].push(a);
-      const [x1, y1] = POS[a];
-      const [x2, y2] = POS[b];
-      state.edges[edgeKey(a, b)] = svgEl("line", {
-        x1, y1, x2, y2,
-        class: "edge",
-        "data-edge": edgeKey(a, b),
-      }, edgesLayer);
+      if (state.mapMode === "network") {
+        const [x1, y1] = getPos(a);
+        const [x2, y2] = getPos(b);
+        state.edges[edgeKey(a, b)] = svgEl("line", {
+          x1, y1, x2, y2,
+          class: "edge",
+          "data-edge": edgeKey(a, b),
+        }, edgesLayer);
+      }
     }
 
     for (const d of graph.districts) {
-      const [x, y] = POS[d.id];
+      const [x, y] = getPos(d.id);
       const g = svgEl("g", {
         class: "node-group",
         "data-id": d.id,
@@ -336,12 +419,39 @@
         "aria-label": `${d.label}, ${d.division} division, ${d.coastal ? "coastal" : "landlocked"}. Click to query neighbours.`,
       }, nodesLayer);
 
-      if (d.coastal) {
-        svgEl("circle", { cx: x, cy: y, r: 14, class: "node-coastal-ring" }, g);
+      if (state.mapMode === "mosaic") {
+        svgEl("polygon", {
+          points: hexPoints(x, y, HEX_R - 1.5),
+          class: "tile-poly",
+        }, g);
+        if (d.coastal) {
+          svgEl("polygon", {
+            points: hexPoints(x, y, HEX_R - 6.5),
+            class: "tile-coastal-ring",
+          }, g);
+        }
+        const lines = tileLabelLines(d);
+        const label = svgEl("text", {
+          x,
+          y: lines.length > 1 ? y - 2 : y + 3.5,
+          class: "tile-label",
+        }, g);
+        if (lines.length === 1) {
+          label.textContent = lines[0];
+        } else {
+          lines.forEach((txt, idx) => {
+            const span = svgEl("tspan", { x, dy: idx === 0 ? "0" : "11.5" }, label);
+            span.textContent = txt;
+          });
+        }
+      } else {
+        if (d.coastal) {
+          svgEl("circle", { cx: x, cy: y, r: 14, class: "node-coastal-ring" }, g);
+        }
+        svgEl("circle", { cx: x, cy: y, r: 9.5, class: "node-circle" }, g);
+        const label = svgEl("text", { x, y: y + 22, class: "node-label" }, g);
+        label.textContent = shortLabel(d);
       }
-      svgEl("circle", { cx: x, cy: y, r: 9.5, class: "node-circle" }, g);
-      const label = svgEl("text", { x, y: y + 22, class: "node-label" }, g);
-      label.textContent = shortLabel(d);
 
       g.addEventListener("mouseenter", (evt) => showTooltip(d, evt));
       g.addEventListener("mousemove", (evt) => showTooltip(d, evt));
@@ -371,6 +481,45 @@
     }
   }
 
+  function updateMapModeButtons() {
+    const isMosaic = state.mapMode === "mosaic";
+    $("mode-network").classList.toggle("active", !isMosaic);
+    $("mode-network").setAttribute("aria-pressed", String(!isMosaic));
+    $("mode-mosaic").classList.toggle("active", isMosaic);
+    $("mode-mosaic").setAttribute("aria-pressed", String(isMosaic));
+  }
+
+  function switchMapMode(mode) {
+    if (mode !== "network" && mode !== "mosaic") return;
+    if (state.mapMode === mode) return;
+    state.mapMode = mode;
+    try { localStorage.setItem("kqe_map_mode", mode); } catch (_) {}
+    updateMapModeButtons();
+    if (!state.graph) return;
+
+    const savedStep = state.route.step;
+    const savedActiveIdx = state.route.activeIdx;
+    const wasPlayingRoute = Boolean(state.route.timer);
+
+    renderMap(state.graph);
+    if (state.lastHighlights) {
+      applyQueryHighlights(state.lastHighlights, { preserveRouteStep: true, savedStep, savedActiveIdx, wasPlayingRoute });
+    }
+    if (state.proof.stepIdx >= 0) {
+      highlightProofStep(state.proof.stepIdx);
+    }
+  }
+
+  function initMapModeSwitcher() {
+    try {
+      const saved = localStorage.getItem("kqe_map_mode");
+      if (saved === "mosaic" || saved === "network") state.mapMode = saved;
+    } catch (_) {}
+    updateMapModeButtons();
+    $("mode-network").addEventListener("click", () => switchMapMode("network"));
+    $("mode-mosaic").addEventListener("click", () => switchMapMode("mosaic"));
+  }
+
   // ---------- MAP HIGHLIGHTS & ROUTE ANIMATION ----------
   function clearMapHighlights() {
     stopRouteTimer();
@@ -384,7 +533,8 @@
     }
   }
 
-  function applyQueryHighlights(highlights) {
+  function applyQueryHighlights(highlights, opts = {}) {
+    state.lastHighlights = highlights || null;
     clearMapHighlights();
     if (!highlights) return;
 
@@ -423,7 +573,7 @@
     }
 
     if (routes.length > 0) {
-      startRouteVisualization(routes);
+      startRouteVisualization(routes, opts);
     }
   }
 
@@ -435,10 +585,10 @@
     $("route-play").textContent = "Play route";
   }
 
-  function startRouteVisualization(paths) {
+  function startRouteVisualization(paths, opts = {}) {
     state.route.paths = paths;
-    state.route.activeIdx = 0;
-    state.route.step = 0;
+    state.route.activeIdx = opts.preserveRouteStep ? (opts.savedActiveIdx || 0) : 0;
+    state.route.step = opts.preserveRouteStep ? (opts.savedStep || 0) : 0;
 
     const selector = $("route-selector");
     selector.innerHTML = "";
@@ -446,7 +596,7 @@
       paths.slice(0, 6).forEach((p, idx) => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "chip" + (idx === 0 ? " active" : "");
+        btn.className = "chip" + (idx === state.route.activeIdx ? " active" : "");
         btn.textContent = `Route ${idx + 1} (${p.length - 1} hops)`;
         btn.addEventListener("click", () => {
           state.route.activeIdx = idx;
@@ -460,7 +610,9 @@
 
     $("route-player").hidden = false;
     drawRouteStep();
-    playRoute();
+    if (!opts.preserveRouteStep || opts.wasPlayingRoute) {
+      playRoute();
+    }
   }
 
   function drawRouteStep() {
@@ -484,8 +636,8 @@
       }
       if (i > 0) {
         const prev = path[i - 1];
-        const [x1, y1] = POS[prev];
-        const [x2, y2] = POS[id];
+        const [x1, y1] = getPos(prev);
+        const [x2, y2] = getPos(id);
         svgEl("line", {
           x1, y1, x2, y2,
           class: "route-edge",
@@ -931,6 +1083,7 @@
       out.classList.add("error");
       out.textContent = res.error;
       meta.textContent = "Error";
+      state.lastHighlights = null;
       clearMapHighlights();
       setProofTree(null, false);
       pushHistory(q || "(empty)", false, "error");
@@ -984,6 +1137,7 @@
 
   async function boot() {
     initTheme();
+    initMapModeSwitcher();
     initMapPanZoom();
     initRouteControls();
     initBuilder();
